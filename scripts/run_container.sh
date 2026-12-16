@@ -4,6 +4,13 @@ set -euo pipefail
 WORKDIR="/workspace"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+case "$(uname -s)" in
+  MINGW*|MSYS*)
+    # Docker for Windows needs a Windows host path and an unchanged Linux container path.
+    PROJECT_DIR="$(cd "$PROJECT_DIR" && pwd -W)"
+    export MSYS2_ARG_CONV_EXCL='*'
+    ;;
+esac
 ENV_DIR="$PROJECT_DIR/environment"
 REBUILD=false
 RESTART=false

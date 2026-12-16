@@ -34,7 +34,12 @@ def test_rsl_rl_config_loads():
 
 
 @pytest.fixture(scope="module")
-def brax_env_and_raw():
+def num_envs():
+    return 64 if torch.cuda.is_available() else 2
+
+
+@pytest.fixture(scope="module")
+def brax_env_and_raw(num_envs):
     """Создаёт среду и wrapper (один раз на модуль)."""
     env_cfg = registry.get_default_config(ENV_NAME)
     apply_mjx_overrides_to_playground_cfg(env_cfg)
@@ -45,7 +50,7 @@ def brax_env_and_raw():
 
     brax_env = wrapper_torch.RSLRLBraxWrapper(
         raw_env,
-        num_actors=64,
+        num_actors=num_envs,
         seed=1,
         episode_length=env_cfg.episode_length,
         action_repeat=1,
@@ -57,11 +62,11 @@ def brax_env_and_raw():
     return brax_env, raw_env
 
 
-def test_wrapper_creates(brax_env_and_raw):
+def test_wrapper_creates(brax_env_and_raw, num_envs):
     """RSLRLBraxWrapper создаётся корректно."""
     brax_env, raw_env = brax_env_and_raw
     assert brax_env is not None
-    assert brax_env.num_envs == 64
+    assert brax_env.num_envs == num_envs
     assert brax_env.num_actions == raw_env.action_size
 
 
@@ -73,6 +78,11 @@ def test_short_training(brax_env_and_raw):
     cfg_dict = build_runner_cfg(raw_env.observation_size)
     cfg_dict["max_iterations"] = 2
     cfg_dict["save_interval"] = 1
+    if device == "cpu":
+        # Keep PPO updates small enough for CPU runs with limited memory.
+        cfg_dict["num_steps_per_env"] = 4
+        cfg_dict["algorithm"]["num_mini_batches"] = 2
+        cfg_dict["algorithm"]["num_learning_epochs"] = 1
 
     with tempfile.TemporaryDirectory() as tmpdir:
         runner = OnPolicyRunner(brax_env, cfg_dict, tmpdir, device=device)
